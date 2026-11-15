@@ -1,5 +1,5 @@
 {
-  "$schema": "./.github/pushplay/manifest.schema.json",
+  "$schema": "https://raw.githubusercontent.com/Visual-Zone-Development/pushplay-kit/v1/schema/manifest.schema.json",
   "id": "arcade-sampler",
   "name": "Arcade Sampler",
   "description": "Twelve tiny, complete games in one arcade cabinet, each a different genre in its own art style: space deliveries, a platformer, a rooftop runner, merge and word puzzles, a tactics duel, tower defense, pixel-art rooms with sword fights, a neon arena for two, mini golf, lakeside fishing and a synthwave racer. Medals and best scores on every cabinet.",
