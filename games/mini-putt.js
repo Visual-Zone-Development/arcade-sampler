@@ -1,7 +1,7 @@
 // Mini Putt: one-screen mini golf, six holes. Aim, swing (hold, a meter fills and falls, let go)
 // or drag back like a slingshot. Each hole adds one idea: bank shot, corner, slope, windmill,
 // water + sand, bumpers. Style: toy felt green, chunky bevelled wooden rails, baked once per hole.
-import { W, H, TAU, clamp, rand, approach, label, createFx } from '../common.js'
+import { W, H, TAU, clamp, rand, approach, label, createFx, view, fillView, fillBackdrop } from '../common.js'
 
 const TUNING = {
   // ball and cup
@@ -915,11 +915,14 @@ function drawFlag(ctx, x, y, t, num, pop = 0, lift = 0) {
   ctx.strokeStyle = '#b8323d'
   ctx.lineWidth = 2
   ctx.stroke()
-  ctx.fillStyle = '#fff'
-  ctx.font = '900 15px "Rubik", system-ui, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(String(num), 15, 16 + Math.sin(t * 7 - 1.3) * 1.2)
+  // The hole number (none on the cabinet's icon, where it would be too small to read)
+  if (num) {
+    ctx.fillStyle = '#fff'
+    ctx.font = '900 15px "Rubik", system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(String(num), 15, 16 + Math.sin(t * 7 - 1.3) * 1.2)
+  }
   ctx.fillStyle = '#ffd84a'
   ctx.beginPath()
   ctx.arc(0, -2, 4, 0, TAU)
@@ -1037,7 +1040,7 @@ export default {
     ctx.save()
     ctx.translate(x, y)
     ctx.scale(s * 0.9, s * 0.9)
-    drawFlag(ctx, 102, -18, t, 1)
+    drawFlag(ctx, 102, -18, t, null)
     ctx.restore()
   },
 
@@ -1413,7 +1416,7 @@ export default {
         ctx.save()
         const [ox, oy] = fx.offset()
         ctx.translate(ox, oy)
-        ctx.drawImage(bake, 0, 0, W, H)
+        fillBackdrop(ctx, bake, { bleed: 20, strip: 28 }) // (every hole's frame starts further in than this)
         const h = hole()
         // slope chevrons drift downhill
         for (const z of h.slopes ?? []) {
@@ -1683,8 +1686,9 @@ export default {
 
         // result banner
         if (banner && (phase === 'sink' || phase === 'pickup')) {
-          const k = clamp(banner.t / 0.3, 0, 1)
-          const bounce = 1 + Math.sin(k * Math.PI) * 0.18
+          // grows in from a quarter size (never a speck of text too small to read)
+          const k = 0.25 + 0.75 * clamp(banner.t / 0.3, 0, 1)
+          const bounce = 1 + Math.sin(((k - 0.25) / 0.75) * Math.PI) * 0.18
           ctx.save()
           ctx.translate(W / 2, 400)
           ctx.scale(bounce * k, bounce * k)
@@ -1700,7 +1704,7 @@ export default {
         if (phase === 'final') {
           const a = clamp(phaseT / 0.4, 0, 1)
           ctx.fillStyle = `rgba(10,30,30,${0.55 * a})`
-          ctx.fillRect(0, 0, W, H)
+          fillView(ctx)
           const total = card.reduce((x, y) => x + (y ?? 0), 0)
           const d = total - HOLES.reduce((a, hh, i) => a + (card[i] === undefined ? 0 : hh.par), 0)
           ctx.globalAlpha = a
@@ -1721,7 +1725,7 @@ export default {
         if (phase === 'fade') {
           const k = phaseT < 0.35 ? phaseT / 0.35 : 1 - (phaseT - 0.35) / 0.35
           ctx.fillStyle = `rgba(20,60,60,${clamp(k, 0, 1)})`
-          ctx.fillRect(0, 0, W, H)
+          fillView(ctx)
         }
       }
     }

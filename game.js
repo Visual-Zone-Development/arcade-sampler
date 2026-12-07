@@ -10,7 +10,7 @@ import { createSave, createSettings } from './save.js'
 import { createSettingsScreen } from './settings.js'
 import { drawPrompts } from './prompts.js'
 import { createMusic } from './music.js'
-import { W, H, TAU, clamp, label, drawMedal, medalFor, MEDAL_COLORS, MEDAL_NAMES } from './common.js'
+import { W as MIN_W, H as MIN_H, TAU, clamp, label, drawMedal, medalFor, MEDAL_COLORS, MEDAL_NAMES, view } from './common.js'
 import starCourier from './games/star-courier.js'
 import hopGarden from './games/hop-garden.js'
 import mergeJars from './games/merge-jars.js'
@@ -30,10 +30,19 @@ const GAMES = [starCourier, hopGarden, rooftopRun, mergeJars, letterDrop, tinyTa
 const TUNING = { readyTime: 1.6, ...Object.fromEntries(GAMES.map((g) => [g.id, g.TUNING])) }
 const C = { bg: '#140f2e', bg2: '#22184d', ink: '#f6f1ff', quiet: '#a79fd0', dark: '#0a0718', gold: '#ffd23f', pink: '#ff5c8a', teal: '#2ad1c9' }
 
+// The screen fills any shape (fit.w × fit.h: 1422×800 on a 16:9 TV, 1280×960 on a 4:3 tablet).
+// Each game plays in a 1280×800 box in the middle (MIN_W × MIN_H, offset OX, OY), so every screen
+// plays the same game; its background reaches past the box to the real edges (view in common.js).
+// The hub's own screens lay out from the real size: backgrounds edge to edge, menus centred, the
+// pause button and the prompts on the real edges.
 const canvas = document.getElementById('game')
-const fit = fitCanvas(canvas, { w: W, h: H, letterbox: C.bg })
+const fit = fitCanvas(canvas, { w: MIN_W, h: MIN_H, letterbox: C.bg, fill: true })
 const ctx = fit.ctx
-input.attach(canvas, W, H)
+input.attach(canvas, MIN_W, MIN_H)
+let W = fit.w
+let H = fit.h
+let OX = 0
+let OY = 0
 
 // Bundled fonts (OFL, assets/CREDITS.md); text falls back to system fonts until they load.
 for (const [family, file, weight] of [
@@ -102,6 +111,47 @@ const settingsScreen = createSettingsScreen({ settings, audio })
 const PAUSE_BUTTON = { x: W - 88, y: 24, w: 56, h: 56 }
 const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h
 
+/** Place everything that depends on the screen's shape. */
+function layout() {
+  W = fit.w
+  H = fit.h
+  // On a whole device pixel, so the box's edges (where backgrounds are mirrored out) leave no seam.
+  const px = fit.scale * fit.dpr
+  OX = Math.round(((W - MIN_W) / 2) * px) / px
+  OY = Math.round(((H - MIN_H) / 2) * px) / px
+  Object.assign(view, { x: -OX, y: -OY, w: W, h: H })
+  PAUSE_BUTTON.x = W - 88
+  titleMenu.place({ x: W / 2, y: 560 + OY })
+  pauseMenu.place({ x: W / 2, y: 300 + OY })
+  overMenu.place({ x: W / 2, y: 620 + OY })
+  settingsScreen.place({ x: W / 2, y: 190 + OY })
+}
+layout()
+fit.onResize(layout)
+
+/**
+ * The input a game reads: the same, with the mouse and fingers in the game's 1280×800 box. A press
+ * on the hub's pause button (in the screen's real corner) is the hub's, so the game doesn't see it.
+ */
+const boxPointer = { x: 0, y: 0, down: false, pressed: false, released: false, active: false, type: 'mouse' }
+const boxPointers = new Map()
+function updateGameInput() {
+  const onPause = inside(input.pointer, PAUSE_BUTTON)
+  Object.assign(boxPointer, input.pointer, { x: input.pointer.x - OX, y: input.pointer.y - OY })
+  if (onPause) Object.assign(boxPointer, { down: false, pressed: false })
+  boxPointers.clear()
+  for (const [id, p] of input.pointers) if (!inside(p, PAUSE_BUTTON)) boxPointers.set(id, { ...p, x: p.x - OX, y: p.y - OY })
+}
+const gameInput = new Proxy(input, {
+  get(target, key) {
+    if (key === 'pointer') return boxPointer
+    if (key === 'pointers') return boxPointers
+    const v = Reflect.get(target, key, target)
+    return typeof v === 'function' ? v.bind(target) : v
+  },
+  set: (target, key, value) => Reflect.set(target, key, value, target)
+})
+
 input.onPause(() => {
   if (state.screen === 'playing') pause()
   save.save()
@@ -112,7 +162,7 @@ input.onPause(() => {
 /** What a game gets to work with. */
 function env(game) {
   save.data.games[game.id] ??= {}
-  return { input, audio, music, settings, font, store: save.data.games[game.id], saveNow: () => save.save(), TUNING: TUNING[game.id] }
+  return { input: gameInput, audio, music, settings, font, store: save.data.games[game.id], saveNow: () => save.save(), TUNING: TUNING[game.id] }
 }
 function start(game) {
   state.game = game
@@ -206,7 +256,7 @@ const CARD = { w: 284, h: 172, gap: 18, top: 188 }
 const ICON_K = CARD.w / 360
 const cardRect = (i) => {
   const x0 = (W - (COLS * CARD.w + (COLS - 1) * CARD.gap)) / 2
-  return { x: x0 + (i % COLS) * (CARD.w + CARD.gap), y: CARD.top + Math.floor(i / COLS) * (CARD.h + CARD.gap), w: CARD.w, h: CARD.h }
+  return { x: x0 + (i % COLS) * (CARD.w + CARD.gap), y: OY + CARD.top + Math.floor(i / COLS) * (CARD.h + CARD.gap), w: CARD.w, h: CARD.h }
 }
 const lastPointer = { x: 0, y: 0 }
 function hubUpdate(dt) {
@@ -241,8 +291,8 @@ function drawHall() {
   // a perspective floor grid that drifts toward you
   ctx.strokeStyle = 'rgba(255,92,138,0.16)'
   ctx.lineWidth = 2
-  const horizon = 470
-  for (let i = -10; i <= 10; i++) {
+  const horizon = 470 + OY
+  for (let i = -12; i <= 12; i++) {
     ctx.beginPath()
     ctx.moveTo(W / 2 + i * 30, horizon)
     ctx.lineTo(W / 2 + i * 240, H)
@@ -270,19 +320,22 @@ function drawMarquee(y, size) {
 
 function drawTitle() {
   drawHall()
+  ctx.save()
+  ctx.translate(0, OY)
   drawMarquee(210, 120)
   label(ctx, `${GAMES.length} tiny games, ${GAMES.length} genres, ${GAMES.length} looks.`, W / 2, 320, { font: font(700, 30), color: C.ink })
   label(ctx, 'Every one made in code with this kit.', W / 2, 362, { font: font(700, 24), color: C.quiet })
   const golds = GAMES.filter((g) => (save.data.medals[g.id] ?? 0) >= 3).length
   if (golds) label(ctx, `${golds} of ${GAMES.length} gold medals`, W / 2, 440, { font: font(700, 24), color: C.gold })
+  ctx.restore()
   titleMenu.draw(ctx, font(700, 30))
-  drawPrompts(ctx, input, [['a', 'Choose'], ['menu', 'Pause in game']], { size: 24 * (settings.data.textScale ?? 1) })
+  drawPrompts(ctx, input, [['a', 'Choose'], ['menu', 'Pause in game']], { x: W / 2, y: H - 40, size: 24 * (settings.data.textScale ?? 1) })
 }
 
 function drawHub() {
   drawHall()
-  drawMarquee(92, 70)
-  label(ctx, 'Pick a cabinet', W / 2, 152, { font: font(700, 24), color: C.quiet })
+  drawMarquee(92 + OY, 70)
+  label(ctx, 'Pick a cabinet', W / 2, 152 + OY, { font: font(700, 24), color: C.quiet })
   GAMES.forEach((g, i) => {
     const r = cardRect(i)
     const sel = i === state.sel
@@ -323,7 +376,7 @@ function drawHub() {
     ctx.restore()
   })
   drawPauseButton()
-  drawPrompts(ctx, input, [['a', 'Play'], ['b', 'Title'], ['menu', 'Pause']], { size: 22 * (settings.data.textScale ?? 1) })
+  drawPrompts(ctx, input, [['a', 'Play'], ['b', 'Title'], ['menu', 'Pause']], { x: W / 2, y: H - 40, size: 22 * (settings.data.textScale ?? 1) })
 }
 
 function drawPauseButton() {
@@ -339,6 +392,7 @@ function drawPauseButton() {
 function drawGame() {
   const g = state.game
   ctx.save()
+  ctx.translate(OX, OY)
   state.run.draw(ctx)
   ctx.restore()
   drawPauseButton()
@@ -351,7 +405,7 @@ function drawGame() {
     label(ctx, state.ready > 0.15 ? String(n) : 'GO!', W / 2, H / 2 + 110, { font: font(400, 64, 'Lilita One'), color: C.gold, edge: 10, edgeColor: C.dark })
   } else if (state.screen === 'playing') {
     const prompts = state.run.prompts?.(input) ?? []
-    if (prompts.length) drawPrompts(ctx, input, [...prompts, ['menu', 'Pause']], { size: 22 * (settings.data.textScale ?? 1), color: 'rgba(255,255,255,0.85)' })
+    if (prompts.length) drawPrompts(ctx, input, [...prompts, ['menu', 'Pause']], { x: W / 2, y: H - 40, size: 22 * (settings.data.textScale ?? 1), color: 'rgba(255,255,255,0.85)' })
   }
 }
 
@@ -360,6 +414,8 @@ function drawResults() {
   const r = state.result
   ctx.fillStyle = 'rgba(10,7,24,0.78)'
   ctx.fillRect(0, 0, W, H)
+  ctx.save()
+  ctx.translate(0, OY)
   label(ctx, g.name, W / 2, 110, { font: font(400, 64, 'Lilita One'), color: g.style.accent, edge: 12, edgeColor: C.dark })
   label(ctx, `${r.score}`, W / 2, 220, { font: font(400, 110, 'Lilita One'), color: C.ink, edge: 14, edgeColor: C.dark })
   label(ctx, g.scoreLabel ?? 'points', W / 2, 292, { font: font(700, 24), color: C.quiet })
@@ -375,6 +431,7 @@ function drawResults() {
     label(ctx, String(v), x, 492, { font: font(900, 36), color: C.ink })
     label(ctx, k, x, 530, { font: font(700, 20), color: C.quiet })
   })
+  ctx.restore()
   overMenu.draw(ctx, font(700, 30))
 }
 
@@ -387,7 +444,7 @@ function draw() {
       ctx.fillStyle = 'rgba(10,7,24,0.85)'
       ctx.fillRect(0, 0, W, H)
       settingsScreen.draw(ctx, { font: font(700, 28) })
-      drawPrompts(ctx, input, [['left', 'Change'], ['b', 'Back']], { size: 24 * (settings.data.textScale ?? 1) })
+      drawPrompts(ctx, input, [['left', 'Change'], ['b', 'Back']], { x: W / 2, y: H - 40, size: 24 * (settings.data.textScale ?? 1) })
     }
   } else if (!state.run) {
     drawHub()
@@ -405,10 +462,10 @@ function drawPauseOverlay() {
   ctx.fillRect(0, 0, W, H)
   if (state.screen === 'settings') {
     settingsScreen.draw(ctx, { font: font(700, 28) })
-    drawPrompts(ctx, input, [['left', 'Change'], ['b', 'Back']], { size: 24 * (settings.data.textScale ?? 1) })
+    drawPrompts(ctx, input, [['left', 'Change'], ['b', 'Back']], { x: W / 2, y: H - 40, size: 24 * (settings.data.textScale ?? 1) })
     return
   }
-  label(ctx, 'Paused', W / 2, 190, { font: font(400, 72, 'Lilita One'), color: C.ink, edge: 12, edgeColor: C.dark })
+  label(ctx, 'Paused', W / 2, 190 + OY, { font: font(400, 72, 'Lilita One'), color: C.ink, edge: 12, edgeColor: C.dark })
   pauseMenu.draw(ctx, font(700, 30))
 }
 
@@ -432,6 +489,7 @@ function frame(now) {
   last = now
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05
   input.update(dt)
+  updateGameInput()
   update(dt)
   draw()
   requestAnimationFrame(frame)

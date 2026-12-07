@@ -2,7 +2,7 @@
 // bobber to dip, hook it, then keep the line's tension inside the fish's moving sweet zone until
 // it's landed. Four species with their own fight patterns; rarer fish swim farther out.
 // Style: a soft painterly lake at golden hour that slowly turns to dusk over the 120 s outing.
-import { W, H, TAU, clamp, lerp, rand, approach, label, createFx } from '../common.js'
+import { W, H, TAU, clamp, lerp, rand, approach, label, createFx, view, fillBackdrop } from '../common.js'
 
 const TUNING = {
   roundSeconds: 120,
@@ -395,7 +395,7 @@ function drawDock(g) {
 }
 
 function drawGrain(g) {
-  // painterly brush grain and a soft vignette, baked once
+  // painterly brush grain, baked once
   for (let i = 0; i < 1600; i++) {
     const x = hash(i, 1) * W
     const y = hash(i, 2) * H
@@ -406,11 +406,15 @@ function drawGrain(g) {
     g.lineTo(x + 10 + hash(i, 5) * 30, y + (hash(i, 6) - 0.5) * 4)
     g.stroke()
   }
+}
+
+/** The soft vignette, over the whole view (drawn live: mirrored, a baked one would crease at the box's edges). */
+function drawVignette(g) {
   const v = g.createRadialGradient(W / 2, H * 0.45, H * 0.4, W / 2, H * 0.45, H * 1.0)
   v.addColorStop(0, 'rgba(30,20,40,0)')
   v.addColorStop(1, 'rgba(30,20,40,0.35)')
   g.fillStyle = v
-  g.fillRect(0, 0, W, H)
+  g.fillRect(view.x, view.y, view.w, view.h)
 }
 
 function glowSprite(r, color) {
@@ -601,7 +605,7 @@ const PADS = [
   { x: 1010, y: 690, r: 20, a: 3.0, flower: true }
 ]
 
-function drawReed(ctx, r, t, gust) {
+function drawReed(ctx, r, t, gust, low = false) {
   const sway = Math.sin(t * 1.2 + r.ph) * r.h * 0.035 + gust * r.h * 0.05
   const tx = r.x + r.lean * r.h + sway
   const ty = r.y - r.h
@@ -611,12 +615,15 @@ function drawReed(ctx, r, t, gust) {
   ctx.quadraticCurveTo(r.x + r.lean * r.h * 0.3, r.y - r.h * 0.6, tx, ty)
   ctx.quadraticCurveTo(r.x + r.lean * r.h * 0.3 + r.w * 0.6, r.y - r.h * 0.6, r.x + r.w / 2, r.y)
   ctx.fill()
-  ctx.strokeStyle = 'rgba(214,190,110,0.45)'
-  ctx.lineWidth = 1.5
-  ctx.beginPath()
-  ctx.moveTo(r.x + r.w * 0.3, r.y)
-  ctx.quadraticCurveTo(r.x + r.lean * r.h * 0.3 + r.w * 0.5, r.y - r.h * 0.6, tx, ty)
-  ctx.stroke()
+  if (!low) {
+    // the light catching one edge (not on Graphics Low)
+    ctx.strokeStyle = 'rgba(214,190,110,0.45)'
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.moveTo(r.x + r.w * 0.3, r.y)
+    ctx.quadraticCurveTo(r.x + r.lean * r.h * 0.3 + r.w * 0.5, r.y - r.h * 0.6, tx, ty)
+    ctx.stroke()
+  }
   if (r.tail) {
     ctx.fillStyle = '#6b4226'
     ctx.save()
@@ -965,6 +972,10 @@ export default {
     const { input, audio, settings, font } = env
     const T = env.TUNING
     const fx = createFx(settings, { max: 160 })
+    /** Graphics: Low (every TV starts there) draws less: see draw(). */
+    const low = () => settings.data.quality === 'low'
+    /** On Low, the far scene as a picture the size of the screen, and what it was painted for (see draw()). */
+    const lowBase = { cv: null, key: '' }
     env.store.found ??= {}
     const found = env.store.found
 
@@ -1474,15 +1485,46 @@ export default {
       const [ox, oy] = fx.offset()
       ctx.translate(ox, oy)
 
-      // sky
-      const sky = ctx.createLinearGradient(0, 0, 0, HOR)
-      sky.addColorStop(0, mixc(SKY[0][0], SKY[0][1], dusk))
-      sky.addColorStop(0.6, mixc(SKY[1][0], SKY[1][1], dusk))
-      sky.addColorStop(1, mixc(SKY[2][0], SKY[2][1], dusk))
-      ctx.fillStyle = sky
-      ctx.fillRect(-20, -20, W + 40, HOR + 22)
+      // The far scene: sky, early stars, the sun sinking behind the hills over the outing, clouds
+      // drifting, the hills and the water. Sky and water reach the whole view (wider on a TV,
+      // taller on a tablet).
+      const L0 = view.x - 20
+      const VW = view.w + 40
+      const sunX = 930
+      const sunY = lerp(226, 352, k)
+      const cloudX = (i, at = t) => ((i * 380 + at * (6 + i * 2)) % (view.w + 480)) - 240 + view.x
+      const far = (g, d, sy, cx, stars) => {
+        const sky = g.createLinearGradient(0, 0, 0, HOR)
+        sky.addColorStop(0, mixc(SKY[0][0], SKY[0][1], d))
+        sky.addColorStop(0.6, mixc(SKY[1][0], SKY[1][1], d))
+        sky.addColorStop(1, mixc(SKY[2][0], SKY[2][1], d))
+        g.fillStyle = sky
+        g.fillRect(L0, view.y - 20, VW, HOR + 2 - view.y + 20)
+        stars?.()
+        g.globalAlpha = 1 - d * 0.5
+        g.drawImage(A.sunGlow, sunX - 260, sy - 260, 520, 520)
+        g.globalAlpha = 1
+        g.fillStyle = mixc('#fff3c8', '#ff9d5c', d)
+        g.beginPath()
+        g.arc(sunX, sy, 34, 0, TAU)
+        g.fill()
+        for (let i = 0; i < 4; i++) {
+          g.globalAlpha = 0.85 - i * 0.12
+          g.drawImage(A.clouds[i], cx[i] - 220, 60 + i * 48 - 74, 440, 130)
+        }
+        g.globalAlpha = 1
+        fillBackdrop(g, A.hills, { h: HOR + 2 })
+        const water = g.createLinearGradient(0, HOR, 0, H)
+        water.addColorStop(0, mixc(WATER[0][0], WATER[0][1], d))
+        water.addColorStop(0.3, mixc(WATER[1][0], WATER[1][1], d))
+        water.addColorStop(1, mixc(WATER[2][0], WATER[2][1], d))
+        g.fillStyle = water
+        g.fillRect(L0, HOR, VW, view.y + view.h - HOR + 20)
+        fillBackdrop(g, A.hillsRefl, { y: HOR, h: 60 })
+      }
       // early stars at dusk
-      if (dusk > 0.5) {
+      const stars = () => {
+        if (dusk <= 0.5) return
         ctx.fillStyle = '#fff6e0'
         for (let i = 0; i < 30; i++) {
           ctx.globalAlpha = (dusk - 0.5) * 2 * (0.4 + 0.6 * Math.sin(t * 2 + i * 3) ** 2) * (1 - hash(i, 71) * 0.5)
@@ -1490,36 +1532,37 @@ export default {
         }
         ctx.globalAlpha = 1
       }
-      // sun, sinking behind the hills over the outing
-      const sunX = 930
-      const sunY = lerp(226, 352, k)
-      ctx.globalAlpha = 1 - dusk * 0.5
-      ctx.drawImage(A.sunGlow, sunX - 260, sunY - 260, 520, 520)
-      ctx.globalAlpha = 1
-      ctx.fillStyle = mixc('#fff3c8', '#ff9d5c', dusk)
-      ctx.beginPath()
-      ctx.arc(sunX, sunY, 34, 0, TAU)
-      ctx.fill()
-      // clouds drifting
-      for (let i = 0; i < 4; i++) {
-        const cx = ((i * 380 + t * (6 + i * 2)) % (W + 480)) - 240
-        ctx.globalAlpha = 0.85 - i * 0.12
-        ctx.drawImage(A.clouds[i], cx - 220, 60 + i * 48 - 74, 440, 130)
+      // Graphics Low (every TV) paints the far scene into a picture the size of the screen and
+      // copies it each frame. It is painted again only when something in it has moved a whole
+      // pixel (the clouds drift on in steps six times a second) or dusk has deepened a step (48
+      // over the outing).
+      const quick = low()
+      if (quick) {
+        const m = ctx.getTransform()
+        const px = Math.hypot(m.a, m.b)
+        const step = Math.round(dusk * 48)
+        const cx = [0, 1, 2, 3].map((i) => Math.round(cloudX(i, Math.floor(t * 6) / 6) * px) / px)
+        const sy = Math.round(sunY * px) / px
+        const key = `${step} ${sy} ${cx.join(' ')} ${view.x} ${view.y} ${view.w} ${view.h} ${px.toFixed(3)}`
+        if (lowBase.key !== key) {
+          lowBase.key = key
+          lowBase.cv ??= document.createElement('canvas')
+          const cw = Math.ceil((view.w + 40) * px)
+          const ch = Math.ceil((view.h + 40) * px)
+          if (lowBase.cv.width !== cw || lowBase.cv.height !== ch) ((lowBase.cv.width = cw), (lowBase.cv.height = ch))
+          const g = lowBase.cv.getContext('2d')
+          g.setTransform(px, 0, 0, px, -(view.x - 20) * px, -(view.y - 20) * px)
+          far(g, step / 48, sy, cx)
+        }
+        ctx.drawImage(lowBase.cv, view.x - 20, view.y - 20, view.w + 40, view.h + 40)
+        stars() // (above the hills, so drawn over the picture)
+      } else {
+        far(ctx, dusk, sunY, [0, 1, 2, 3].map(cloudX), stars)
       }
-      ctx.globalAlpha = 1
-      ctx.drawImage(A.hills, 0, 0, W, HOR + 2)
-
-      // water
-      const water = ctx.createLinearGradient(0, HOR, 0, H)
-      water.addColorStop(0, mixc(WATER[0][0], WATER[0][1], dusk))
-      water.addColorStop(0.3, mixc(WATER[1][0], WATER[1][1], dusk))
-      water.addColorStop(1, mixc(WATER[2][0], WATER[2][1], dusk))
-      ctx.fillStyle = water
-      ctx.fillRect(-20, HOR, W + 40, H - HOR + 20)
-      ctx.drawImage(A.hillsRefl, 0, HOR, W, 60)
       // sun path on the water
       const glintA = 1 - dusk * 0.6
-      for (const g of GLINTS) {
+      for (let i = 0; i < GLINTS.length; i += quick ? 2 : 1) {
+        const g = GLINTS[i]
         const y = HOR + 4 + g.k ** 1.6 * 300
         const spread = 14 + (y - HOR) * 0.5
         const a = (0.25 + 0.75 * Math.sin(t * g.sp + g.ph) ** 2) * glintA * (1 - g.k * 0.6)
@@ -1527,7 +1570,8 @@ export default {
         ctx.fillRect(sunX + g.off * spread * 2 + Math.sin(t + g.ph) * 4 - (6 + g.k * 20) / 2, y, 6 + g.k * 20, 2 + g.k * 1.5)
       }
       // gentle ripple dashes everywhere
-      for (const r of DASHES) {
+      for (let i = 0; i < DASHES.length; i += quick ? 3 : 1) {
+        const r = DASHES[i]
         const a = 0.08 + 0.14 * Math.sin(t * r.sp + r.ph) ** 2
         ctx.fillStyle = `rgba(255,240,215,${a})`
         ctx.fillRect(r.x + Math.sin(t * 0.5 + r.ph) * 8, r.y, r.len, 1.5 + (r.y - HOR) / 250)
@@ -1564,7 +1608,7 @@ export default {
       }
 
       // dock, bucket, fisher, rod and line
-      ctx.drawImage(A.dock, 0, 560, W, H - 560)
+      fillBackdrop(ctx, A.dock, { y: 560, h: H - 560 })
       drawBucket(ctx, landed, bucketSquash)
       const reelArm = phase === 'reel' && (input.held('a') || pointerHold) ? Math.sin(t * 22) * 3 : 0
       const lean = phase === 'reel' ? -0.3 - fight.tension * 0.4 : phase === 'charge' ? -power * 0.5 : phase === 'flying' ? 0.4 : 0
@@ -1587,12 +1631,18 @@ export default {
 
       // reeds in front
       const gust = Math.sin(t * 0.37) * 0.5 + Math.sin(t * 0.13) * 0.5
-      for (const r of REEDS) drawReed(ctx, r, t, gust)
+      for (const r of REEDS) drawReed(ctx, r, t, gust, quick)
 
       // dusk falls over everything, then the night lights
-      ctx.fillStyle = `rgba(30,22,70,${dusk * 0.32})`
-      ctx.fillRect(-20, -20, W + 40, H + 40)
-      ctx.drawImage(A.grain, 0, 0)
+      if (dusk > 0.01) {
+        ctx.fillStyle = `rgba(30,22,70,${dusk * 0.32})`
+        ctx.fillRect(L0, view.y - 20, VW, view.h + 40)
+      }
+      // the painterly grain and vignette: not on Low
+      if (!quick) {
+        fillBackdrop(ctx, A.grain)
+        drawVignette(ctx)
+      }
       // lantern on the left bollard lights up
       const lant = smooth(0.45, 0.75, k)
       if (lant > 0) {

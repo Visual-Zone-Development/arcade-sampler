@@ -7,7 +7,7 @@
 // wooden letter tiles. The rules are pure functions (LOGIC) so a headless bot can test balance.
 // Word list: hand-written common words, inflections validated against sindresorhus/word-list
 // (MIT, see ../../wordfront/assets/word-list-LICENSE.txt), prefix-packed at the bottom.
-import { W, H, TAU, clamp, rand, label, createFx } from '../common.js'
+import { W, H, TAU, clamp, rand, label, createFx, view, fillBackdrop } from '../common.js'
 
 const TUNING = {
   roundSeconds: 150,
@@ -812,7 +812,7 @@ export default {
         const A = art()
         const now = performance.now() / 1000
         const calm = settings.data.reducedShake
-        ctx.drawImage(A.backdrop.canvas, 0, 0, W, H)
+        fillBackdrop(ctx, A.backdrop.canvas, { strip: 30 }) // (the panels start 39 in)
 
         // column warnings
         for (let c = 0; c < COLS; c++) {

@@ -1,7 +1,7 @@
 // Hop Garden: a one-screen platformer. Run, hop (hold for higher), grab seeds, dodge beetles and
 // reach the flower. Four hand-made stages, then they loop with more (and faster) beetles.
 // Style: flat bold vector — solid shapes, chunky dark outlines, a bright garden palette.
-import { W, H, TAU, clamp, rand, approach, label, createFx } from '../common.js'
+import { W, H, TAU, clamp, rand, approach, label, createFx, view, fillBackdrop, sharp } from '../common.js'
 
 const TUNING = {
   roundSeconds: 90,
@@ -1264,7 +1264,9 @@ export default {
         const [ox, oy] = fx.offset()
         ctx.save()
         ctx.translate(ox, oy)
-        ctx.drawImage(BACK_CV, -20, -20, W + 40, H + 40)
+        // The backdrop as before (drawn 20 past each edge, for the shake), mirrored out to the view's edges.
+        const bk = BACK_CV.width / (W + 40)
+        fillBackdrop(ctx, BACK_CV, { src: [20 * bk, 20 * bk, W * bk, H * bk], bleed: 20 })
         for (const cl of clouds) drawCloud(ctx, cl.x, cl.y, cl.s)
         // mover tracks
         ctx.strokeStyle = 'rgba(43,29,20,0.25)'
@@ -1278,7 +1280,10 @@ export default {
           ctx.stroke()
         }
         ctx.setLineDash([])
-        ctx.drawImage(tiles, 0, 0, W, H)
+        ctx.drawImage(sharp(ctx, tiles), 0, 0, W, H)
+        // the ground carries on past the box's edges on a wider screen (the stage itself stays inside)
+        const tk = tiles.width / W
+        fillBackdrop(ctx, tiles, { src: [0, 700 * tk, tiles.width, 100 * tk], y: 700, h: 100, strip: 48, inside: false })
         for (const m of movers) {
           drawPlank(ctx, m.x, m.y, m.w, C.mover, C.moverDark, false)
           ctx.fillStyle = C.ink
@@ -1350,7 +1355,7 @@ export default {
 
         if (flash > 0) {
           ctx.fillStyle = `rgba(255,255,255,${flash * 3})`
-          ctx.fillRect(0, 0, W, H)
+          ctx.fillRect(view.x, view.y, view.w, view.h)
         }
 
         // ---- HUD ----

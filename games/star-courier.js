@@ -1,6 +1,6 @@
 // Star Courier: grab parcels, dodge asteroids, beat the clock. The template's first sample game,
 // now one cabinet in the sampler. Style: lit vector (star-courier/art.js draws and bakes it).
-import { W, H, rand, label } from '../common.js'
+import { W, H, rand, label, view, fillBackdrop } from '../common.js'
 import { PAL, bake, blit, bakeShip, bakeRocks, bakeParcel, bakeGlow, drawShip as drawShipArt, drawFlame, drawRock, drawBackdrop, drawVignette } from './star-courier/art.js'
 
 const TUNING = { roundSeconds: 60, thrust: 900, boost: 1500, drag: 0.12, rockPenalty: 5, rocksEvery: 4 }
@@ -155,8 +155,8 @@ export default {
         ctx.save()
         if (shake > 0) ctx.translate((Math.random() - 0.5) * 16 * shake, (Math.random() - 0.5) * 16 * shake)
         ctx.fillStyle = PAL.space
-        ctx.fillRect(-20, -20, W + 40, H + 40)
-        ctx.drawImage(A.backdrop.canvas, 0, 0, W, H)
+        ctx.fillRect(view.x - 20, view.y - 20, view.w + 40, view.h + 40)
+        fillBackdrop(ctx, A.backdrop.canvas)
         for (const s of stars) {
           ctx.fillStyle = `rgba(220,236,255,${0.2 + s.z * 0.5})`
           ctx.fillRect(s.x, s.y, s.z * 2.2, s.z * 2.2)
@@ -192,7 +192,8 @@ export default {
         }
         ctx.globalAlpha = 1
         ctx.globalCompositeOperation = 'source-over'
-        drawVignette(ctx, W, H, 0.5)
+        ctx.translate(view.x, view.y)
+        drawVignette(ctx, view.w, view.h, 0.5)
         ctx.restore()
         label(ctx, `Parcels ${run.score}`, 32, 52, { font: font(700, 32), color: PAL.amber, edge: 6, edgeColor: PAL.ink, align: 'left' })
         label(ctx, `${Math.ceil(time)}s`, W - 140, 52, { font: font(700, 32), color: time < 10 ? PAL.danger : PAL.text, edge: 6, edgeColor: PAL.ink, align: 'right' })

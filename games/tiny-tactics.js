@@ -2,7 +2,7 @@
 // fresh layout mirrored for fairness. Style: a parchment board game (aged paper, ink outlines, a
 // wooden frame, painted tokens). The rules at the top are pure (no drawing), so a node script can
 // play CPU-vs-CPU matches with them: import { RULES } from './tiny-tactics.js'.
-import { W, H, TAU, clamp, lerp, rand, label, createFx } from '../common.js'
+import { W, H, TAU, clamp, lerp, rand, label, createFx, view, fillBackdrop } from '../common.js'
 
 const TUNING = {
   size: 6,
@@ -1373,7 +1373,7 @@ export default {
         fx.update(dt)
       },
       draw(ctx) {
-        ctx.drawImage(BG, 0, 0, W, H)
+        fillBackdrop(ctx, BG, { strip: 40 }) // (the board and the side panel start about 60 in)
         ctx.save()
         ctx.translate(...fx.offset())
         drawBoard(ctx)
@@ -1811,25 +1811,28 @@ export default {
     function drawBanner(ctx) {
       const k = banner.t / banner.dur
       const ease = (v) => 1 - (1 - v) ** 3
-      const sx = k < 0.22 ? -W * (1 - ease(k / 0.22)) : k > 0.8 ? W * ease((k - 0.8) / 0.2) : 0
+      // (the ribbon spans the whole view, off one real edge and out at the other)
+      const sx = k < 0.22 ? -view.w * (1 - ease(k / 0.22)) : k > 0.8 ? view.w * ease((k - 0.8) / 0.2) : 0
       const cy = BY + (N * TS) / 2
       const h = 120
       ctx.save()
       ctx.translate(sx, 0)
+      const x0 = view.x
+      const x1 = view.x + view.w
       ctx.fillStyle = 'rgba(40,22,8,0.3)'
-      ctx.fillRect(0, cy - h / 2 + 8, W, h)
+      ctx.fillRect(x0, cy - h / 2 + 8, view.w, h)
       ctx.fillStyle = '#f3e4c4'
-      ctx.fillRect(0, cy - h / 2, W, h)
+      ctx.fillRect(x0, cy - h / 2, view.w, h)
       ctx.fillStyle = banner.color
-      ctx.fillRect(0, cy - h / 2, W, 12)
-      ctx.fillRect(0, cy + h / 2 - 12, W, 12)
+      ctx.fillRect(x0, cy - h / 2, view.w, 12)
+      ctx.fillRect(x0, cy + h / 2 - 12, view.w, 12)
       ctx.strokeStyle = C.ink
       ctx.lineWidth = 3
       ctx.beginPath()
-      ctx.moveTo(0, cy - h / 2)
-      ctx.lineTo(W, cy - h / 2)
-      ctx.moveTo(0, cy + h / 2)
-      ctx.lineTo(W, cy + h / 2)
+      ctx.moveTo(x0, cy - h / 2)
+      ctx.lineTo(x1, cy - h / 2)
+      ctx.moveTo(x0, cy + h / 2)
+      ctx.lineTo(x1, cy + h / 2)
       ctx.stroke()
       // the text trails the ribbon a little, for a sweep
       const tx = W / 2 + (k < 0.3 ? -120 * (1 - ease(k / 0.3)) : 0)

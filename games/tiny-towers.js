@@ -3,7 +3,7 @@
 // for 70%. Style: a cozy toy diorama (green felt board, dirt path, wooden-block towers with
 // coloured roofs, round critters). The rules at the top are pure (no drawing), so a node script
 // can play whole games with bots: import { SIM } from './tiny-towers.js'.
-import { W, H, TAU, clamp, lerp, rand, label, createFx } from '../common.js'
+import { W, H, TAU, clamp, lerp, rand, label, createFx, view, fillBackdrop } from '../common.js'
 
 const TUNING = {
   cols: 15,
@@ -1443,7 +1443,7 @@ export default {
         if (over() && (endT += dt) > 3.2) run.done = true
       },
       draw(ctx) {
-        ctx.drawImage(boardCanvas(), 0, 0, W, H)
+        fillBackdrop(ctx, boardCanvas(), { strip: 10 }) // (the felt starts 12 in)
         ctx.save()
         const [ox, oy] = fx.offset()
         ctx.translate(ox, oy)
