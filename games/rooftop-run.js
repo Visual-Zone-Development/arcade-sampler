@@ -3,7 +3,7 @@
 // every gap is checked against the real jump (same integrator as the game) so it's always makeable.
 // Style: dusk silhouettes — orange-to-violet sky, a big low sun, three baked parallax skylines,
 // deep purple rooftops with lit windows and a crisp black runner with a trailing red scarf.
-import { W, H, TAU, clamp, lerp, rand, approach, label, createFx } from '../common.js'
+import { W, H, TAU, clamp, lerp, rand, approach, label, createFx, view, fillBackdrop, sharp } from '../common.js'
 
 export const TUNING = {
   // speed (px/s): ramps every second until speedMax
@@ -614,20 +614,27 @@ const art = () =>
     ]
   })
 
-function drawBackdrop(ctx, A, camX, t) {
-  ctx.drawImage(A.sky, 0, 0, W, H)
+/** low: Graphics Low (every TV), which leaves out the farthest, haziest skyline and the flickering windows. */
+function drawBackdrop(ctx, A, camX, t, low = false) {
+  fillBackdrop(ctx, A.sky)
   ctx.drawImage(A.sun, SUN.x - SUN.r - 4, SUN.y - SUN.r - 4, SUN.r * 2 + 8, SUN.r * 2 + 8)
-  for (const L of A.layers) {
-    const off = -((((camX * L.f) % 1280) + 1280) % 1280)
+  for (const L of low ? A.layers.slice(1) : A.layers) {
+    let off = -((((camX * L.f) % 1280) + 1280) % 1280)
+    while (off > view.x) off -= 1280
     const y = H - L.h
-    for (const ox of [off, off + 1280]) {
-      ctx.drawImage(L.cv, ox, y, 1280, L.h)
-      if (L.flicker.length) {
+    // Tiled across the whole view (1280 wide each), down to its bottom on a taller screen.
+    const below = view.y + view.h - H
+    for (let ox = off; ox < view.x + view.w; ox += 1280) {
+      if (below > 0) {
+        ctx.drawImage(L.cv, 0, L.cv.height - 1, L.cv.width, 1, ox, H - 1, 1280, below + 1)
+      }
+      ctx.drawImage(sharp(ctx, L.cv, 1280, L.h), ox, y, 1280, L.h)
+      if (L.flicker.length && !low) {
         for (const w of L.flicker) {
           const k = hash(w.ph, Math.floor(t * w.sp + w.ph))
           if (k < 0.45) continue
           const x = ox + w.x
-          if (x < -10 || x > W) continue
+          if (x < view.x - 10 || x > view.x + view.w) continue
           ctx.fillStyle = k > 0.8 ? '#ffe2a0' : `rgba(255,196,110,${L.alpha})`
           ctx.fillRect(x, y + w.y, 6, 9)
         }
@@ -824,16 +831,17 @@ function drawPigeon(ctx, b, t) {
 function drawBuilding(ctx, r, sx, t) {
   const x = sx
   ctx.fillStyle = C.roofFace
-  ctx.fillRect(x, r.top, r.w, H - r.top + 40)
+  const bottom = view.y + view.h
+  ctx.fillRect(x, r.top, r.w, bottom - r.top + 40)
   // windows
   const cols = Math.floor((r.w - 30) / 48)
   const ox = x + (r.w - cols * 48) / 2 + 10
   const tint = r.style === 1 ? C.winCool : C.win
-  for (let row = 0; r.top + 46 + row * 58 < H; row++) {
+  for (let row = 0; r.top + 46 + row * 58 < bottom; row++) {
     const wy = r.top + 46 + row * 58
     for (let c = 0; c < cols; c++) {
       const wx = ox + c * 48
-      if (wx < -30 || wx > W + 10) continue
+      if (wx < view.x - 30 || wx > view.x + view.w + 10) continue
       const k = hash(r.seed + c, row)
       if (k < (r.style === 2 ? 0.45 : 0.32)) {
         const flick = k < 0.04 && hash(r.seed + c, Math.floor(t * 3 + row)) < 0.4
@@ -1084,20 +1092,24 @@ export default {
       },
       draw(ctx) {
         const p = sim.p
-        drawBackdrop(ctx, A, camX, clock)
+        drawBackdrop(ctx, A, camX, clock, settings.data.quality === 'low')
         ctx.save()
         ctx.translate(...fx.offset())
         // the street below: dark depth in the gaps
-        const deep = ctx.createLinearGradient(0, 560, 0, H)
+        // (L0..R0 and the bottom: the whole view, wider on a TV and taller on a tablet)
+        const L0 = view.x
+        const R0 = view.x + view.w
+        const B0 = view.y + view.h
+        const deep = ctx.createLinearGradient(0, 560, 0, B0)
         deep.addColorStop(0, 'rgba(20,8,38,0)')
         deep.addColorStop(1, 'rgba(20,8,38,0.9)')
         ctx.fillStyle = deep
-        ctx.fillRect(-20, 560, W + 40, H - 520)
+        ctx.fillRect(L0 - 20, 560, view.w + 40, B0 - 520)
 
         // best-distance marker
         if (bestM > 20) {
           const bx = sim.startX + bestM * T.pxPerMetre - camX
-          if (bx > -40 && bx < W + 40) {
+          if (bx > L0 - 40 && bx < R0 + 40) {
             ctx.fillStyle = 'rgba(255,224,122,0.5)'
             for (let y = 230; y < 720; y += 22) ctx.fillRect(bx - 1.5, y, 3, 12)
             label(ctx, 'BEST', bx, 210, { font: font(400, 26, 'Lilita One'), color: C.star, edge: 6, edgeColor: C.ink })
@@ -1105,18 +1117,18 @@ export default {
         }
         for (const r of sim.roofs) {
           const sx = r.x - camX
-          if (sx > W + 20 || sx + r.w < -20) continue
+          if (sx > R0 + 20 || sx + r.w < L0 - 20) continue
           drawBuilding(ctx, r, sx, clock)
         }
-        const calm = ctx.createLinearGradient(0, H - 150, 0, H)
+        const calm = ctx.createLinearGradient(0, B0 - 150, 0, B0)
         calm.addColorStop(0, 'rgba(16,7,30,0)')
         calm.addColorStop(1, 'rgba(16,7,30,0.85)')
         ctx.fillStyle = calm
-        ctx.fillRect(-20, H - 150, W + 40, 170)
+        ctx.fillRect(L0 - 20, B0 - 150, view.w + 40, 170)
         for (const r of sim.roofs) {
           for (const o of r.obs) {
             const sx = o.x - camX + o.dx
-            if (sx > W + 60 || sx + o.w < -60) continue
+            if (sx > R0 + 60 || sx + o.w < L0 - 60) continue
             const top = r.top - o.h + o.dy
             ctx.save()
             if (o.hit) {
@@ -1131,12 +1143,12 @@ export default {
         }
         for (const b of sim.birds) {
           const sx = b.x - camX
-          if (sx > -20 && sx < W + 20) drawPigeon(ctx, { ...b, x: sx }, clock)
+          if (sx > L0 - 20 && sx < R0 + 20) drawPigeon(ctx, { ...b, x: sx }, clock)
         }
         for (const st of sim.stars) {
           if (st.got) continue
           const sx = st.x - camX
-          if (sx < -40 || sx > W + 40) continue
+          if (sx < L0 - 40 || sx > R0 + 40) continue
           const bob = Math.sin(clock * 4 + st.ph) * 4
           const sc = 1 + Math.sin(clock * 6 + st.ph) * 0.06
           ctx.drawImage(A.star, sx - 30 * sc, st.y + bob - 30 * sc, 60 * sc, 60 * sc)

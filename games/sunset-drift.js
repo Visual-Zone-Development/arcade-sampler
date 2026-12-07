@@ -5,7 +5,7 @@
 // banked drifts and clean overtakes.
 // Style: synthwave — an indigo-to-pink sky, a striped sun, wireframe mountains, a magenta grid
 // floor, a cyan-edged road, black palms with pink rim light and chunky wedge cars from behind.
-import { W, H, TAU, clamp, lerp, rand, approach, label, createFx } from '../common.js'
+import { W, H, TAU, clamp, lerp, rand, approach, label, createFx, view, fillBackdrop } from '../common.js'
 
 export const TUNING = {
   laps: 3,
@@ -522,11 +522,14 @@ const lettered = () => {
 
 function drawRidge(ctx, ridge, off, base, fill, edge, wire) {
   const P = ridge.period
-  const x0 = -(((off % P) + P) % P)
+  // Across the whole view (wider than the box on a TV).
+  const R = view.x + view.w
+  let x0 = -(((off % P) + P) % P)
+  while (x0 > view.x) x0 -= P
   ctx.beginPath()
   ctx.moveTo(x0, base)
-  for (let k = 0; x0 + k * P < W; k++) for (const [x, h] of ridge.pts) ctx.lineTo(x0 + k * P + x, base - h)
-  ctx.lineTo(W + P, base)
+  for (let k = 0; x0 + k * P < R; k++) for (const [x, h] of ridge.pts) ctx.lineTo(x0 + k * P + x, base - h)
+  ctx.lineTo(R + P, base)
   ctx.closePath()
   ctx.fillStyle = fill
   ctx.fill()
@@ -534,10 +537,10 @@ function drawRidge(ctx, ridge, off, base, fill, edge, wire) {
     ctx.strokeStyle = wire
     ctx.lineWidth = 1
     ctx.beginPath()
-    for (let k = 0; x0 + k * P < W; k++)
+    for (let k = 0; x0 + k * P < R; k++)
       for (const [x, h] of ridge.pts) {
         const sx = x0 + k * P + x
-        if (sx < -40 || sx > W + 40) continue
+        if (sx < view.x - 40 || sx > R + 40) continue
         ctx.moveTo(sx, base - h)
         ctx.lineTo(sx + h * 0.5, base)
         ctx.moveTo(sx, base - h)
@@ -548,7 +551,7 @@ function drawRidge(ctx, ridge, off, base, fill, edge, wire) {
   ctx.strokeStyle = edge
   ctx.lineWidth = 2
   ctx.beginPath()
-  for (let k = 0; x0 + k * P < W; k++) for (const [x, h] of ridge.pts) ctx.lineTo(x0 + k * P + x, base - h)
+  for (let k = 0; x0 + k * P < R; k++) for (const [x, h] of ridge.pts) ctx.lineTo(x0 + k * P + x, base - h)
   ctx.stroke()
 }
 
@@ -918,13 +921,13 @@ export default {
       const pPct = ((position + PLAYER_Z) % SEG) / SEG
       const playerY = lerp(pSeg.p1.world.y, pSeg.p2.world.y, pPct)
       // sky, sun and two ridges of mountains
-      ctx.drawImage(A.sky, 0, 0, W, HZ + 2)
+      fillBackdrop(ctx, A.sky, { h: HZ + 2, bleed: 20 })
       const sunX = W / 2 + Math.sin(-skyOffset / 1400) * 320
       ctx.drawImage(A.sun, sunX - 180, HZ - 180, 360, 180)
       drawRidge(ctx, A.far, skyOffset * 0.35, HZ + 1, '#2b0f52', '#ff4fd8', 'rgba(255,79,216,0.22)')
       drawRidge(ctx, A.near, skyOffset * 0.7, HZ + 1, '#160828', '#39e8ff', null)
       ctx.fillStyle = C.ground2
-      ctx.fillRect(0, HZ, W, H - HZ)
+      ctx.fillRect(view.x - 20, HZ, view.w + 40, view.y + view.h - HZ + 20)
       // the road, front to back; each segment is clipped by the nearer ones (hills)
       let maxy = H
       let x = 0
@@ -951,7 +954,7 @@ export default {
       })
       // a bright horizon line
       ctx.fillStyle = 'rgba(255,120,200,0.5)'
-      ctx.fillRect(0, HZ - 1, W, 2)
+      ctx.fillRect(view.x - 20, HZ - 1, view.w + 40, 2)
       // scenery and rivals, back to front
       carsBySeg.clear()
       for (const r of rivals) {
@@ -974,7 +977,7 @@ export default {
       const p2 = seg.p2.screen
       const light = Math.floor(seg.index / RUMBLE) % 2 === 0
       ctx.fillStyle = light ? C.ground1 : C.ground2
-      ctx.fillRect(0, p2.y, W, p1.y - p2.y + 1)
+      ctx.fillRect(view.x - 20, p2.y, view.w + 40, p1.y - p2.y + 1)
       const r1 = p1.w / 7
       const r2 = p2.w / 7
       quad(ctx, p1.x - p1.w - r1, p1.y, p1.x - p1.w, p1.y, p2.x - p2.w, p2.y, p2.x - p2.w - r2, p2.y, light ? C.rumble1 : C.rumble2)
@@ -1004,7 +1007,7 @@ export default {
       if (seg.fog > 0.02) {
         ctx.globalAlpha = seg.fog
         ctx.fillStyle = C.fog
-        ctx.fillRect(0, p2.y, W, p1.y - p2.y + 1)
+        ctx.fillRect(view.x - 20, p2.y, view.w + 40, p1.y - p2.y + 1)
         ctx.globalAlpha = 1
       }
       // the magenta grid on the ground (never over the road)
@@ -1015,10 +1018,10 @@ export default {
         grid.lineTo(p2.x + k * p2.w, p2.y)
       }
       if (seg.index % 4 === 0) {
-        grid.moveTo(0, p1.y)
+        grid.moveTo(view.x - 20, p1.y)
         grid.lineTo(p1.x - p1.w - r1, p1.y)
         grid.moveTo(p1.x + p1.w + r1, p1.y)
-        grid.lineTo(W, p1.y)
+        grid.lineTo(view.x + view.w + 20, p1.y)
       }
     }
 

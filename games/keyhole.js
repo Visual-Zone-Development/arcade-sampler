@@ -3,7 +3,7 @@
 // The keeper hands over a sword; room 3's door stays sealed until its slimes are beaten.
 // Style: 16 px pixel art from palette-indexed string maps, drawn on a 288×160 native canvas and
 // scaled ×4 (one pixel scale for the whole world), with 'Press Start 2P' text on top at full size.
-import { W, H, clamp } from '../common.js'
+import { W, H, clamp, view, fillView } from '../common.js'
 
 const TUNING = {
   roundSeconds: 120,
@@ -1834,7 +1834,7 @@ export default {
       draw(ctx) {
         const t = clock
         ctx.fillStyle = '#120e1e'
-        ctx.fillRect(0, 0, W, H)
+        fillView(ctx)
         // ---- world at native resolution ----
         g.clearRect(0, 0, NW, NH)
         g.drawImage(bg, 0, 0)

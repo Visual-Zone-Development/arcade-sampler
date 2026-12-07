@@ -8,6 +8,100 @@ export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 export const lerp = (a, b, t) => a + (b - a) * t
 export const rand = (a, b) => a + Math.random() * (b - a)
 export const pick = (list) => list[Math.floor(Math.random() * list.length)]
+/**
+ * The part of the screen a game can see, in its own 1280×800 units. The screen fills any shape, and
+ * a game plays in the 1280×800 box in its middle, so on a 16:9 TV the view is 1422 wide (x = -71)
+ * and on a 4:3 tablet 960 tall (y = -80). The hub keeps it current. Backgrounds cover it all;
+ * what decides play stays inside 0..W × 0..H.
+ */
+export const view = { x: 0, y: 0, w: W, h: H }
+/** Fill the whole view (a flat colour or a vertical gradient made for 0..H). */
+export const fillView = (ctx) => ctx.fillRect(view.x, view.y, view.w, view.h)
+
+const resampled = new WeakMap()
+/**
+ * A baked canvas resampled once to the pixels it covers on screen (it is drawn over w×h units at
+ * the context's current scale). A backdrop baked at 2× for a sharp Deck costs four times the
+ * pixels on a TV drawing at 1×, every frame; this one is a straight copy. Only for canvases that
+ * never change after they are baked (a new bake is a new canvas). Returns img itself when it is
+ * no bigger than the screen needs.
+ */
+export function sharp(ctx, img, w = W, h = H) {
+  const m = ctx.getTransform()
+  const k = Math.round(Math.hypot(m.a, m.b) * 100) / 100
+  const pw = Math.ceil(w * k)
+  const ph = Math.ceil(h * k)
+  if (!(pw > 0) || img.width <= pw * 1.15) return img
+  let c = resampled.get(img)
+  if (!c || c.width !== pw || c.height !== ph) {
+    c = document.createElement('canvas')
+    c.width = pw
+    c.height = ph
+    const g = c.getContext('2d')
+    g.imageSmoothingQuality = 'high'
+    g.drawImage(img, 0, 0, pw, ph)
+    resampled.set(img, c)
+  }
+  return c
+}
+
+/**
+ * A 1280×800 backdrop (a baked canvas, any resolution) drawn at 0, 0, with the rest of the view
+ * filled from its own edges, so it reaches every edge of any screen with no seam. Each margin
+ * repeats the box's outer `strip` units, mirrored back and forth (all of the margin's width by
+ * default: one mirror image); a narrower strip keeps panels baked near the edge from being copied.
+ * `src` is the part of img that covers the box (all of it by default); `bleed` reaches that much
+ * further past the view's edges, for a screen shake. With `y` and `h` it is a band the full width
+ * of the box (hills, a shore): repeated out to the sides, and up or down only where it meets the
+ * box's top or bottom. `inside: false` draws only the margins.
+ */
+export function fillBackdrop(ctx, img, { src = [0, 0, img.width, img.height], bleed = 0, y = 0, h = H, strip = Infinity, inside = true } = {}) {
+  // Drawn from a copy at the screen's own resolution (sharp()): the whole of img covers this many units.
+  const full = sharp(ctx, img, (W * img.width) / src[2], (h * img.height) / src[3])
+  const f = full.width / img.width
+  const [sx, sy, sw, sh] = src.map((v) => v * f)
+  img = full
+  if (inside) ctx.drawImage(img, sx, sy, sw, sh, 0, y, W, h)
+  const kx = sw / W
+  const ky = sh / h
+  const out = (n) => (n > 0 ? n + bleed : 0)
+  const left = Math.min(W, out(-view.x))
+  const right = Math.min(W, out(view.w + view.x - W))
+  const top = y <= 0 ? Math.min(h, out(-view.y)) : 0
+  const bottom = y + h >= H ? Math.min(h, out(view.h + view.y - H)) : 0
+  // Copy k of a margin lies k strips out from the box's edge; even copies are the strip mirrored
+  // about that edge, odd ones the right way round, so neighbours always meet on the same pixels.
+  // (The hub puts the box's edges on whole device pixels, so they meet without a seam.)
+  const m = ctx.getTransform()
+  const px = Math.hypot(m.a, m.b) || 1
+  const side = (len, size, horizontal, far) => {
+    // (a whole number of device pixels wide, so the copies meet without a seam)
+    const st = Math.max(1, Math.round(Math.min(strip, len, size) * px)) / px
+    for (let k = 0; k * st < len; k++) {
+      const w = Math.min(st, len - k * st)
+      const odd = k % 2 === 1
+      // In box units along the axis: the source span [b0, b0 + w] and the transform that places it.
+      const b0 = far ? (odd ? size - st : size - w) : odd ? st - w : 0
+      const t = far ? (odd ? (k + 1) * st : 2 * size + k * st) : odd ? -(k + 1) * st : -k * st
+      ctx.save()
+      if (horizontal) {
+        ctx.translate(t, 0)
+        if (!odd) ctx.scale(-1, 1)
+        ctx.drawImage(img, sx + b0 * kx, sy, w * kx, sh, b0, y, w, h)
+      } else {
+        ctx.translate(0, y + t) // (along y the band's own top is 0)
+        if (!odd) ctx.scale(1, -1)
+        ctx.drawImage(img, sx, sy + b0 * ky, sw, w * ky, 0, b0, W, w)
+      }
+      ctx.restore()
+    }
+  }
+  if (left > 0) side(left, W, true, false)
+  if (right > 0) side(right, W, true, true)
+  if (top > 0) side(top, h, false, false)
+  if (bottom > 0) side(bottom, h, false, true)
+}
+
 /** Frame-rate independent smoothing toward a target: rate per second. */
 export const approach = (v, target, rate, dt) => v + (target - v) * (1 - Math.exp(-rate * dt))
 

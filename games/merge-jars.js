@@ -2,7 +2,7 @@
 // Twist: a sticky honey pot lands now and then and blocks its cell for a few slides.
 // Style: paper and pastel (cream paper grain, soft shadows, gingham lids, a wooden shelf).
 // The board rules are pure functions (exported as LOGIC) so a headless bot can test the balance.
-import { W, H, TAU, clamp, rand, label, createFx } from '../common.js'
+import { W, H, TAU, clamp, rand, label, createFx, view, fillBackdrop } from '../common.js'
 
 const TUNING = {
   roundSeconds: 120,
@@ -939,7 +939,7 @@ export default {
       },
       draw(ctx) {
         const now = performance.now() / 1000
-        ctx.drawImage(A.backdrop.canvas, 0, 0, W, H)
+        fillBackdrop(ctx, A.backdrop.canvas, { strip: 30 }) // (the cards start 38 in)
         ctx.save()
         const [ox, oy] = fx.offset()
         const wx = wiggle > 0 && !settings.data.reducedShake ? Math.sin(wiggle * 60) * wiggle * 16 : 0

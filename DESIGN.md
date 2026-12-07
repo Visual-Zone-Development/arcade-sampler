@@ -63,6 +63,8 @@ Every game plays with controller, keyboard, mouse and touch; menus are menu.js. 
 - `game.js`: hub, menus, flow, saves, medals, the cabinet frame.
 - `games/<id>.js`: one module per game, `{ id, name, blurb, style, medals, howTo(input), create(env) → { update(dt), draw(ctx), score, done, stats(), prompts(input) } }`, with each game's numbers in its own `TUNING` section.
 - `games/star-courier/`: Star Courier's original `art.js`, moved in.
+- Screen shape: the canvas fills the screen (`fitCanvas` with `fill: true`). Each game still plays in the 1280×800 box, centred; `common.js`'s `view` is the whole visible area in box units, `fillBackdrop` extends a game's 1280×800 backdrop into the margins (mirrored strips of its edges), and `sharp` resamples a 2× baked canvas to screen pixels once, so it isn't scaled down every frame.
+- Quality: on `settings.data.quality` 'low' (the default on a TV) Rooftop Run drops its farthest skyline layer and window flicker, and Lazy Lake caches its sky, sun, clouds, hills and water (redrawn a few times a second), draws fewer glints and ripples, plain reeds, and no grain or vignette. Every other cabinet looks the same on both.
 
 ## Definition of done
 - [x] Six games, each complete: onboarding by doing, a ramp, sound, best score, medals
@@ -71,6 +73,7 @@ Every game plays with controller, keyboard, mouse and touch; menus are menu.js. 
 - [x] Settings (volumes, reduced shake, text size) honoured by every game
 - [x] Cover and hero art drawn by the games' own code
 - [x] 60 fps on the Deck
+- [x] TV: fills a 16:9 screen, no text under 15 px, and every cabinet holds 30+ fps on 'low' with the CPU slowed 4× (headless, 960×540 at DPR 2)
 
 ## Medals and balance (from headless bots; check against real play)
 - Star Courier [15, 25, 35] parcels: first guess, not simulated.
@@ -89,9 +92,11 @@ Every game plays with controller, keyboard, mouse and touch; menus are menu.js. 
 ## Known gaps
 - Controller play was tested through the keyboard path (same code); Neon Ring touch and its victory ending were only exercised by the node bot.
 - Mouse-only Hop Garden can hold one on-screen button at a time (keyboard and touch are fine).
+- TV performance was measured headlessly with a slowed CPU, not on a real TV.
 - Each game exposes a small debug hook (`run.debug` / `run._dbg` / `run.sim`) used by its test scripts.
 
 ## Changelog
+- 1.3.2: Runtime update (fit v11 with fill, settings with the Graphics row, touch, ui, fonts). The game fills a widescreen TV instead of showing bars: backdrops, skies and floors reach the edges, and the hub, menus and prompts sit on the real screen. Small text raised to 15 px or more. Faster on TVs: baked backdrops are resampled once, and on Graphics: Low Rooftop Run and Lazy Lake drop their heaviest effects (headless at TV size with the CPU slowed 4×, every cabinet now runs at 31–60 fps; the first was 25 fps at full speed before).
 - 1.3.1: Build kit v6. Inside the launcher the pause menu ends with **Quit to library** (added by `menu.js`), so players can always find their way back to their games.
 - 1.3.0: A twelfth game, Sunset Drift: a pseudo-3D racer drawn in plain canvas (a road of projected segments with curves, hills and fog), three laps against five rivals, drifts that charge a boost, and a synthwave look. The hall's 4×3 grid is full; it joins the cover in the middle of the fan.
 - 1.2.0: Five more games (Rooftop Run, Letter Drop, Tiny Towers, Mini Putt, Lazy Lake); the hall is a 4×3 grid and the cover features seven of the eleven.

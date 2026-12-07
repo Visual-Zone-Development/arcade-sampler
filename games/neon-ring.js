@@ -2,7 +2,7 @@
 // Ten waves (chasers, splitters, dashers, orbiters, a boss on waves 5 and 10), three shared lives.
 // The rules live in createSim() (pure, no DOM: tools can drive it headlessly with a bot); the
 // default export wraps it with input, sound, juice and the neon drawing (glows baked once at 2×).
-import { W, H, TAU, clamp, rand, label, createFx } from '../common.js'
+import { W, H, TAU, clamp, rand, label, createFx, view, fillView, fillBackdrop } from '../common.js'
 
 const TUNING = {
   arena: { x: 640, y: 404, r: 316 },
@@ -1122,8 +1122,8 @@ export default {
         const [sx, sy] = fx.offset()
         ctx.translate(sx, sy)
         ctx.fillStyle = COLORS.bg
-        ctx.fillRect(-30, -30, W + 60, H + 60)
-        ctx.drawImage(A.backdrop.canvas, 0, 0, W, H)
+        ctx.fillRect(view.x - 30, view.y - 30, view.w + 60, view.h + 60)
+        fillBackdrop(ctx, A.backdrop.canvas)
         const Ar = T.arena
         ctx.globalCompositeOperation = 'lighter'
         // ring pulse on the beat (132 bpm)
@@ -1237,7 +1237,7 @@ export default {
         // hurt vignette
         if (hurtFlash > 0) {
           ctx.fillStyle = `rgba(255,40,90,${hurtFlash * 0.35})`
-          ctx.fillRect(0, 0, W, H)
+          fillView(ctx)
         }
 
         // HUD
