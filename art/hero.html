@@ -4,17 +4,26 @@
     <meta charset="utf-8" />
     <title>Arcade Sampler hero</title>
     <style>
-      html, body { margin: 0; width: 1920px; height: 450px; overflow: hidden; background: #140f2e; }
-      canvas { position: absolute; inset: 0; width: 1920px; height: 450px; }
-      .fade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10,7,24,0.75), rgba(10,7,24,0) 48%); }
+      html, body { margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: #140f2e; }
+      canvas { position: absolute; inset: 0; width: 100vw; height: 100vh; }
+      .fade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10,7,24,0.75), rgba(10,7,24,0) 40%); }
     </style>
   </head>
   <body>
-    <canvas id="c" width="3840" height="900"></canvas>
+    <canvas id="c"></canvas>
     <div class="fade"></div>
     <script type="module">
+      // Laid out from the window, so the build's hero (3840×900), banner (3840×640) and
+      // landscape (1920×1080) each get the fan of cabinets in the middle, at a size that fits.
       import { drawScene } from './scene.js'
-      drawScene(document.getElementById('c'), 1920, 450, { cx: 1300, cy: 220, cw: 210, spread: 0.92 })
+      const canvas = document.getElementById('c')
+      canvas.width = innerWidth
+      canvas.height = innerHeight
+      // drawScene works at half the canvas's size.
+      const w = innerWidth / 2, h = innerHeight / 2
+      // Nearer 16:9 the name takes the lower left, so the fan sits higher and a little right of the middle.
+      const tall = w / h < 2.2
+      drawScene(canvas, w, h, { cx: w * (tall ? 0.56 : 0.5), cy: h * (tall ? 0.38 : 0.45), cw: Math.min(210 * (h / 450), w / 6), spread: 0.92 })
     </script>
   </body>
 </html>
