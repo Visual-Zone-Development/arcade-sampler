@@ -21,9 +21,11 @@
       canvas.height = innerHeight
       // drawScene works at half the canvas's size.
       const w = innerWidth / 2, h = innerHeight / 2
-      // Nearer 16:9 the name takes the lower left, so the fan sits higher and a little right of the middle.
+      // Nearer 16:9 (the landscape, shown large on Discover) the fan fills the frame: bigger
+      // cabinets, held high with the hall's glow behind them, the floor below for the name.
       const tall = w / h < 2.2
-      drawScene(canvas, w, h, { cx: w * (tall ? 0.56 : 0.5), cy: h * (tall ? 0.38 : 0.45), cw: Math.min(210 * (h / 450), w / 6), spread: 0.92 })
+      if (tall) drawScene(canvas, w, h, { cx: w * 0.5, cy: h * 0.38, cw: w / 4.7, spread: 0.8, horizon: 0.56, glow: 2.6 })
+      else drawScene(canvas, w, h, { cx: w * 0.5, cy: h * 0.45, cw: Math.min(210 * (h / 450), w / 6), spread: 0.92 })
     </script>
   </body>
 </html>

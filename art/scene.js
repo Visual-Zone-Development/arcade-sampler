@@ -13,7 +13,7 @@ import sunsetDrift from '../games/sunset-drift.js'
 const GAMES = [starCourier, hopGarden, lazyLake, sunsetDrift, tinyTactics, keyhole, neonRing]
 
 /** Draw into a canvas of w×h CSS px at 2×, cabinets fanned round (cx, cy) with card width cw. */
-export function drawScene(canvas, w, h, { cx, cy, cw, spread = 1 }) {
+export function drawScene(canvas, w, h, { cx, cy, cw, spread = 1, horizon: horizonAt = 0.62, glow = 0 }) {
   const ctx = canvas.getContext('2d')
   ctx.scale(2, 2)
   const g = ctx.createLinearGradient(0, 0, 0, h)
@@ -24,7 +24,7 @@ export function drawScene(canvas, w, h, { cx, cy, cw, spread = 1 }) {
   // the floor grid, as in the hall
   ctx.strokeStyle = 'rgba(255,92,138,0.18)'
   ctx.lineWidth = 2
-  const horizon = h * 0.62
+  const horizon = h * horizonAt
   for (let i = -14; i <= 14; i++) {
     ctx.beginPath()
     ctx.moveTo(cx + i * 24, horizon)
@@ -39,6 +39,16 @@ export function drawScene(canvas, w, h, { cx, cy, cw, spread = 1 }) {
     ctx.stroke()
   }
   const ch = cw * 0.7
+  if (glow) {
+    // the hall's neon light pooled behind the cabinets
+    const r = cw * glow
+    const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, r)
+    halo.addColorStop(0, 'rgba(255,92,138,0.32)')
+    halo.addColorStop(0.45, 'rgba(140,70,220,0.16)')
+    halo.addColorStop(1, 'rgba(60,30,140,0)')
+    ctx.fillStyle = halo
+    ctx.fillRect(0, 0, w, h)
+  }
   GAMES.forEach((game, i) => {
     const k = (i - (GAMES.length - 1) / 2) * spread
     const x = cx + k * cw * 0.62
